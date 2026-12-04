@@ -365,89 +365,102 @@
     }
 
     // --- RENDU PRINCIPAL ---
+    const closedShops = new Set(); // Mémorise les accordéons fermés
+
     function clearShop(sId) { if(confirm("Vider ce magasin ?")) { userDb.shops.find(x => x.id == sId).items = []; cloudSave(); } }
-    function delShop(id) { if(confirm("Supprimer ce magasin ?")) { userDb.shops = userDb.shops.filter(s => s.id != id); cloudSave(); } }
+    function delShop(id) { if(confirm("Supprimer ce magasin ?")) { closedShops.delete(String(id)); userDb.shops = userDb.shops.filter(s => s.id != id); cloudSave(); } }
     function clearAll() { if(confirm("Vider toutes les listes ?")) { userDb.shops.forEach(s => s.items = []); cloudSave(); } }
 
     function render() {
-    const zone = document.getElementById('contentZone');
-    const sel = document.getElementById('selShop');
-    const curS = sel.value;
-    zone.innerHTML = "";
-    sel.innerHTML = userDb.shops.length ? "" : '<option value="">Magasin...</option>';
-    document.getElementById('inBudget').value = userDb.budget || 0;
+        const zone = document.getElementById('contentZone');
+        const scrollPos = zone.scrollTop;
+        const sel = document.getElementById('selShop');
+        const curS = sel.value;
+        zone.innerHTML = "";
+        sel.innerHTML = userDb.shops.length ? "" : '<option value="">Magasin...</option>';
+        document.getElementById('inBudget').value = userDb.budget || 0;
 
-    let tG = 0, cG = 0;
-    userDb.shops.forEach(s => {
-        const opt = document.createElement('option'); opt.value = s.id; opt.textContent = s.name; if(s.id == curS) opt.selected = true; sel.appendChild(opt);
-        let sSum = 0, sCheck = 0;
-        let itemsHtml = s.items.map(it => {
-            const activePrice = (it.promo > 0) ? it.promo : it.price;
-            const sub = it.qty * activePrice;
-            tG += sub; if(it.checked) cG += sub; sSum += sub; if(it.checked) sCheck += sub;
-            const isMobile = window.innerWidth < 750;
+        let tG = 0, cG = 0;
+        userDb.shops.forEach(s => {
+            const opt = document.createElement('option'); opt.value = s.id; opt.textContent = s.name; if(s.id == curS) opt.selected = true; sel.appendChild(opt);
+            let sSum = 0, sCheck = 0;
+            let itemsHtml = s.items.map(it => {
+                const activePrice = (it.promo > 0) ? it.promo : it.price;
+                const sub = it.qty * activePrice;
+                tG += sub; if(it.checked) cG += sub; sSum += sub; if(it.checked) sCheck += sub;
+                const isMobile = window.innerWidth < 750;
 
-            const tools = `
-                <div class="qty-ctrl"><button class="btn-q" onclick="edit(${s.id}, ${it.id}, 'qty', -1)">-</button><input type="number" step="any" class="in-q" value="${it.qty}" onchange="edit(${s.id}, ${it.id}, 'qty_m', this.value)"><button class="btn-q" onclick="edit(${s.id}, ${it.id}, 'qty', 1)">+</button></div>
-                <div style="display:flex; flex-direction:column;"><label style="font-size:0.45rem; color:#999">Enseigne (${s.name})</label><input type="number" class="in-p" value="${it.price||''}" onblur="edit(${s.id}, ${it.id}, 'price', this.value)"></div>
-                <div style="display:flex; flex-direction:column;"><label style="font-size:0.45rem; color:var(--promo-color)">Promo</label><input type="number" class="in-p in-promo" value="${it.promo||''}" onblur="edit(${s.id}, ${it.id}, 'promo', this.value)"></div>
-                <div class="row-total">${sub.toFixed(2)}€</div>`;
+                const tools = `
+                    <div class="qty-ctrl"><button class="btn-q" onclick="edit(${s.id}, ${it.id}, 'qty', -1)">-</button><input type="number" step="any" class="in-q" value="${it.qty}" onchange="edit(${s.id}, ${it.id}, 'qty_m', this.value)"><button class="btn-q" onclick="edit(${s.id}, ${it.id}, 'qty', 1)">+</button></div>
+                    <div style="display:flex; flex-direction:column;"><label style="font-size:0.45rem; color:#999">Enseigne (${s.name})</label><input type="number" class="in-p" value="${it.price||''}" onblur="edit(${s.id}, ${it.id}, 'price', this.value)"></div>
+                    <div style="display:flex; flex-direction:column;"><label style="font-size:0.45rem; color:var(--promo-color)">Promo</label><input type="number" class="in-p in-promo" value="${it.promo||''}" onblur="edit(${s.id}, ${it.id}, 'promo', this.value)"></div>
+                    <div class="row-total">${sub.toFixed(2)}€</div>`;
 
-            if(!isMobile) {
-                return `<div class="item-row ${it.checked ? 'is-checked' : ''}">
-                    <input type="checkbox" ${it.checked ? 'checked' : ''} onchange="edit(${s.id}, ${it.id}, 'check')">
-                    <div class="name" onclick="edit(${s.id}, ${it.id}, 'name')">${it.name}</div>
-                    ${tools}
-                    <button class="btn-del" onclick="edit(${s.id}, ${it.id}, 'del')">✕</button>
-                </div>`;
-            } else {
-                return `<div class="item-row ${it.checked ? 'is-checked' : ''}">
-                    <div class="mobile-top-line">
+                if(!isMobile) {
+                    return `<div class="item-row ${it.checked ? 'is-checked' : ''}">
                         <input type="checkbox" ${it.checked ? 'checked' : ''} onchange="edit(${s.id}, ${it.id}, 'check')">
                         <div class="name" onclick="edit(${s.id}, ${it.id}, 'name')">${it.name}</div>
+                        ${tools}
                         <button class="btn-del" onclick="edit(${s.id}, ${it.id}, 'del')">✕</button>
-                    </div>
-                    <div class="mobile-bottom-line">${tools}</div>
-                </div>`;
-            }
-        }).join('');
-        zone.innerHTML += `<div class="shop-area" id="shopArea-${s.id}">
-                                <div class="shop-title-bar">
-                                    <strong>${s.name}</strong>
-                                    <div style="display:flex; gap:5px; align-items:center;">
-                                        <div class="badge bg-gray">${sSum.toFixed(2)}€</div>
-                                        <div class="badge bg-green">🛒 ${sCheck.toFixed(2)}€</div>
-                                        <button onclick="clearShop(${s.id})" style="background:none; border:none; color:var(--orange); cursor:pointer; font-size:1.1rem">🗑️</button>
-                                        <button class="btn-del" style="font-size:1rem" onclick="delShop(${s.id})">✕</button>
-                                        <div class="accordion">
-                                            <button class="accordion-button" onclick="toggleShopView(${s.id})">☰</button>
+                    </div>`;
+                } else {
+                    return `<div class="item-row ${it.checked ? 'is-checked' : ''}">
+                        <div class="mobile-top-line">
+                            <input type="checkbox" ${it.checked ? 'checked' : ''} onchange="edit(${s.id}, ${it.id}, 'check')">
+                            <div class="name" onclick="edit(${s.id}, ${it.id}, 'name')">${it.name}</div>
+                            <button class="btn-del" onclick="edit(${s.id}, ${it.id}, 'del')">✕</button>
+                        </div>
+                        <div class="mobile-bottom-line">${tools}</div>
+                    </div>`;
+                }
+            }).join('');
+
+            const isClosed = closedShops.has(String(s.id));
+
+            zone.innerHTML += `<div class="shop-area" id="shopArea-${s.id}">
+                                    <div class="shop-title-bar">
+                                        <strong>${s.name}</strong>
+                                        <div style="display:flex; gap:5px; align-items:center;">
+                                            <div class="badge bg-gray">${sSum.toFixed(2)}€</div>
+                                            <div class="badge bg-green">🛒 ${sCheck.toFixed(2)}€</div>
+                                            <button onclick="clearShop(${s.id})" style="background:none; border:none; color:var(--orange); cursor:pointer; font-size:1.1rem">🗑️</button>
+                                            <button class="btn-del" style="font-size:1rem" onclick="delShop(${s.id})">✕</button>
+                                            <div class="accordion">
+                                                <button class="accordion-button" onclick="toggleShopView(${s.id})">☰</button>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
-                                <div class="shop-items" id="shopItems-${s.id}">
-                                    <div>${itemsHtml || '<div style="padding:15px; text-align:center; color:#999; font-size:0.8rem;">Vide</div>'}</div>
-                                </div>
-                            </div>`;
-    });
-    const rem = userDb.budget - cG; document.getElementById('outTotal').innerText = tG.toFixed(2) + " €"; document.getElementById('outChecked').innerText = cG.toFixed(2) + " €";
-    const oR = document.getElementById('outRest'); oR.innerText = rem.toFixed(2) + " €"; oR.style.color = rem < 0 ? "red" : "#2ecc71";
-}
+                                    <div class="shop-items ${isClosed ? 'hidden' : ''}" id="shopItems-${s.id}">
+                                        <div>${itemsHtml || '<div style="padding:15px; text-align:center; color:#999; font-size:0.8rem;">Vide</div>'}</div>
+                                    </div>
+                                </div>`;
+        });
+        const rem = userDb.budget - cG; document.getElementById('outTotal').innerText = tG.toFixed(2) + " €"; document.getElementById('outChecked').innerText = cG.toFixed(2) + " €";
+        const oR = document.getElementById('outRest'); oR.innerText = rem.toFixed(2) + " €"; oR.style.color = rem < 0 ? "red" : "#2ecc71";
+        zone.scrollTop = scrollPos;
+    }
 
+    // Fonction pour ouvrir ou fermer la vue d'un magasin et mémoriser son état
+    function toggleShopView(shopId) {
+        const idStr = String(shopId);
+        const shopArea = document.getElementById(`shopItems-${shopId}`);
+        if (!shopArea) return;
+        const isNowHidden = shopArea.classList.toggle('hidden');
+        if (isNowHidden) {
+            closedShops.add(idStr);
+        } else {
+            closedShops.delete(idStr);
+        }
+    }
 
-// Fonction pour ouvrir ou fermer la vue d'un magasin
-function toggleShopView(shopId) {
-    const shopArea = document.getElementById(`shopItems-${shopId}`);
-    shopArea.classList.toggle('hidden');
-}
+    // Fonction pour gérer l'affichage des magasins
+    function toggleShops() {
+        const shopAreas = document.querySelectorAll('.shop-area');
+        shopAreas.forEach(area => area.style.display = area.style.display === 'none' ? 'block' : 'none');
+    }
 
-// Fonction pour gérer l'affichage des magasins
-function toggleShops() {
-    const shopAreas = document.querySelectorAll('.shop-area');
-    shopAreas.forEach(area => area.style.display = area.style.display === 'none' ? 'block' : 'none');
-}
-
-// Fonction pour gérer l'affichage de l'accordéon d'un magasin
-function toggleAccordion(button) {
-    const shopId = button.closest('.shop-area').id.replace('shopArea-', '');
-    toggleShopView(shopId);
-}
+    // Fonction pour gérer l'affichage de l'accordéon d'un magasin
+    function toggleAccordion(button) {
+        const shopId = button.closest('.shop-area').id.replace('shopArea-', '');
+        toggleShopView(shopId);
+    }
