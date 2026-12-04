@@ -88,26 +88,40 @@
 
 <!-- MODAL CATALOGUE COMPARATEUR -->
 <div id="modalCat" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 10001; display: none; align-items: center; justify-content: center;">
-    <div style="background: white; width: 95%; max-width: 500px; max-height: 85vh; border-radius: 10px; display: flex; flex-direction: column;">
-        <div style="padding: 15px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center;">
+    <div style="background: white; width: 95%; max-width: 520px; max-height: 88vh; border-radius: 10px; display: flex; flex-direction: column; overflow: hidden;">
+        <div style="padding: 12px 15px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center;">
             <strong>📖 Catalogue & Comparateur</strong>
             <button onclick="toggleCat(false)" style="border:none; background:none; font-size:1.5rem; cursor:pointer;">✕</button>
         </div>
+
+        <!-- Notification confirmation -->
+        <div id="catToast" style="display:none; background:var(--primary); color:white; text-align:center; padding:6px 10px; font-size:0.8rem; font-weight:bold;"></div>
         
-        <!-- Zone Ajout Direct -->
+        <!-- Zone Ajout Direct (Produit + Prix + Promo optionnelle) -->
         <div style="background:#f9f9f9; padding:10px; border-bottom:1px solid #eee;">
-            <div style="font-size:0.7rem; font-weight:bold; color:#555; margin-bottom:5px;">Ajouter directement au catalogue :</div>
+            <div style="font-size:0.7rem; font-weight:bold; color:#555; margin-bottom:5px;">Ajouter ou mettre à jour dans le catalogue :</div>
             <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                <input type="text" id="catNewName" placeholder="Produit..." style="flex:2; min-width:100px; padding:8px; border:1px solid #ccc; border-radius:4px;">
-                <select id="catNewShop" style="flex:1; min-width:100px; padding:8px; border:1px solid #ccc; border-radius:4px;"></select>
-                <input type="number" id="catNewPrice" placeholder="Prix" style="flex:1; max-width:70px; padding:8px; border:1px solid #ccc; border-radius:4px;" step="0.01">
-                <button class="btn btn-ok" onclick="addDirectToCat()" style="padding:8px 15px;">+</button>
+                <input type="text" id="catNewName" placeholder="Produit..." list="catSharedProductsList" style="flex:2; min-width:120px; padding:7px; border:1px solid #ccc; border-radius:4px; height:36px;">
+                <datalist id="catSharedProductsList"></datalist>
+                <select id="catNewShop" style="flex:1; min-width:105px; padding:7px; border:1px solid #ccc; border-radius:4px; height:36px;"></select>
+                <input type="number" id="catNewPrice" placeholder="Prix (€)" style="width:78px; padding:7px; border:1px solid #ccc; border-radius:4px; height:36px;" step="0.01">
+            </div>
+
+            <!-- Sous-bloc Promo directe (optionnel) -->
+            <div style="margin-top:6px; padding:6px 8px; background:#f6f0fa; border:1px dashed var(--promo-color); border-radius:6px; display:flex; gap:5px; flex-wrap:wrap; align-items:center; font-size:0.72rem;">
+                <span style="color:var(--promo-color); font-weight:bold;">🏷️ Promo :</span>
+                <input type="number" id="catNewPromoPrice" placeholder="Prix promo" step="0.01" style="width:82px; padding:5px; border:1px solid #ccc; border-radius:4px; height:32px; font-size:0.8rem;">
+                <label style="margin:0;">Du</label>
+                <input type="date" id="catNewPromoFrom" style="padding:4px; border:1px solid #ccc; border-radius:4px; height:32px; font-size:0.78rem; width:auto;">
+                <label style="margin:0;">au</label>
+                <input type="date" id="catNewPromoTo" style="padding:4px; border:1px solid #ccc; border-radius:4px; height:32px; font-size:0.78rem; width:auto;">
+                <button class="btn btn-ok" onclick="addDirectToCat()" style="height:32px; padding:0 12px; margin-left:auto;">+ Enregistrer</button>
             </div>
         </div>
 
         <!-- Zone Recherche -->
-        <div style="padding:10px; border-bottom:1px solid #eee; background:white;">
-            <input type="text" id="catSearch" placeholder="🔍 Rechercher un produit..." oninput="renderCatList()" style="width:100%; padding:10px; border:1px solid #ccc; border-radius:6px; box-sizing:border-box;">
+        <div style="padding:8px 10px; border-bottom:1px solid #eee; background:white;">
+            <input type="text" id="catSearch" placeholder="🔍 Rechercher un produit..." oninput="renderCatList()" style="width:100%; padding:8px 10px; border:1px solid #ccc; border-radius:6px; box-sizing:border-box; height:36px;">
         </div>
 
         <!-- Liste Catalogue -->

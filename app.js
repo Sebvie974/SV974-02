@@ -233,18 +233,89 @@
     }
 
     // --- MODALE CATALOGUE ET COMPARATEUR ---
+    let openAddListId = null; // produit dont le sélecteur de magasin pour la liste est ouvert
+    let catToastTimer = null;
+
+    function showCatToast(msg) {
+        const toast = document.getElementById('catToast');
+        if (!toast) return;
+        toast.innerText = msg;
+        toast.style.display = 'block';
+        clearTimeout(catToastTimer);
+        catToastTimer = setTimeout(() => { toast.style.display = 'none'; }, 2500);
+    }
+
+    function toggleAddListPanel(docId) {
+        const availableShops = Array.from(new Set(userDb.shops.map(s => s.name).concat(sharedShops)));
+        if (availableShops.length === 0) {
+            return alert("Ajoute d'abord un magasin sur ton écran principal !");
+        }
+        if (userDb.shops.length === 1 && sharedShops.length <= 1) {
+            return addFromCatToShop(docId, encShop(userDb.shops[0].name));
+        }
+        openAddListId = (openAddListId === docId) ? null : docId;
+        renderCatList();
+    }
+
+    function addFromCatToShop(docId, encodedShopName) {
+        const c = sharedCatalogue.find(item => item.id === docId);
+        if (!c) return;
+        const shopName = decodeURIComponent(encodedShopName);
+
+        let shop = userDb.shops.find(s => s.name.toLowerCase() === shopName.toLowerCase());
+        if (!shop) {
+            shop = { id: Date.now(), name: shopName, items: [] };
+            userDb.shops.push(shop);
+        }
+
+        const targetPrice = (c.prices && c.prices[shop.name]) ? c.prices[shop.name] : 0;
+        const activePromo = getActivePromo(c, shop.name);
+        const targetPromo = activePromo ? activePromo.price : 0;
+
+        shop.items.push({
+            id: Date.now(),
+            name: c.name,
+            qty: 1,
+            price: targetPrice,
+            promo: targetPromo,
+            checked: false
+        });
+
+        openAddListId = null;
+        cloudSave();
+        renderCatList();
+        showCatToast(`✅ "${c.name}" ajouté à ${shop.name} !`);
+    }
+
     function toggleCat(show) {
         const m = document.getElementById('modalCat');
         if(show) {
-            // Remplir la liste des magasins pour l'ajout direct
+            const allShops = Array.from(new Set(sharedShops.concat(userDb.shops.map(s => s.name))));
             const shopSelect = document.getElementById('catNewShop');
-            shopSelect.innerHTML = '<option value="">Magasin...</option>' + sharedShops.map(s => `<option value="${s}">${s}</option>`).join('');
+            shopSelect.innerHTML = '<option value="">Magasin...</option>' + allShops.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+
+            const prodList = document.getElementById('catSharedProductsList');
+            if (prodList) {
+                prodList.innerHTML = sharedCatalogue
+                    .slice()
+                    .sort((a, b) => a.name.localeCompare(b.name))
+                    .map(c => `<option value="${esc(c.name)}">`)
+                    .join('');
+            }
             
-            document.getElementById('catSearch').value = ""; // Reset recherche
+            document.getElementById('catSearch').value = "";
+            document.getElementById('catNewName').value = "";
+            document.getElementById('catNewPrice').value = "";
+            document.getElementById('catNewPromoPrice').value = "";
+            document.getElementById('catNewPromoFrom').value = "";
+            document.getElementById('catNewPromoTo').value = "";
+            openPromoId = null;
+            openAddListId = null;
             renderCatList();
             m.style.display = 'flex';
         } else {
             openPromoId = null;
+            openAddListId = null;
             m.style.display = 'none';
         }
     }
@@ -252,13 +323,52 @@
     function addDirectToCat() {
         const n = document.getElementById('catNewName').value.trim();
         const s = document.getElementById('catNewShop').value;
-        const p = parseFloat(document.getElementById('catNewPrice').value) || 0;
+        const pRaw = document.getElementById('catNewPrice').value;
+        const p = parseFloat(pRaw);
+
+        const promoPrice = parseFloat(document.getElementById('catNewPromoPrice').value);
+        const promoFrom = document.getElementById('catNewPromoFrom').value;
+        const promoTo = document.getElementById('catNewPromoTo').value;
+        const hasPromo = (promoPrice > 0) || promoFrom || promoTo;
         
         if(!n) return alert("Le nom du produit est requis.");
-        updateSharedCatalogue(n, s, p);
+
+        if (hasPromo) {
+            if (!s) return alert("Choisis un magasin pour la promotion.");
+            if (!(promoPrice > 0)) return alert("Indique le prix promo.");
+            if (!promoFrom || !promoTo) return alert("Indique la date de début et la date de fin de la promotion.");
+            if (promoTo < promoFrom) return alert("La date de fin doit être après la date de début.");
+        }
+
+        const docId = n.toLowerCase().replace(/[^a-z0-9]/g, "_");
+        fs.collection('global_catalogue').doc(docId).get().then(doc => {
+            let pricesObj = doc.exists ? (doc.data().prices || {}) : {};
+            let promosObj = doc.exists ? JSON.parse(JSON.stringify(doc.data().promos || {})) : {};
+            const finalName = (doc.exists && doc.data().name) ? doc.data().name : n;
+
+            if (s && (pRaw !== "" || !hasPromo)) {
+                pricesObj[s] = isNaN(p) ? 0 : p;
+            }
+
+            if (hasPromo) {
+                if (!promosObj[s]) promosObj[s] = [];
+                promosObj[s].push({ price: promoPrice, from: promoFrom, to: promoTo });
+            }
+
+            fs.collection('global_catalogue').doc(docId).set({
+                name: finalName,
+                prices: pricesObj,
+                promos: promosObj
+            }, { merge: true }).then(() => {
+                showCatToast(`✅ "${finalName}" enregistré !`);
+            });
+        });
         
         document.getElementById('catNewName').value = ""; 
         document.getElementById('catNewPrice').value = "";
+        document.getElementById('catNewPromoPrice').value = "";
+        document.getElementById('catNewPromoFrom').value = "";
+        document.getElementById('catNewPromoTo').value = "";
     }
 
     function renderCatList() {
@@ -282,35 +392,48 @@
             const promosObj = c.promos || {};
             const shops = Array.from(new Set(Object.keys(pricesObj).concat(Object.keys(promosObj))));
 
-            // Prix effectif par magasin : promo en cours si elle existe, sinon prix normal
             const eff = {};
             shops.forEach(shop => {
                 const ap = getActivePromo(c, shop);
                 eff[shop] = ap ? ap.price : (pricesObj[shop] || 0);
             });
 
-            // Calcul du prix le moins cher (> 0), promos comprises
             let minPrice = Infinity;
             shops.forEach(shop => {
                 if(eff[shop] > 0 && eff[shop] < minPrice) minPrice = eff[shop];
             });
 
-            // Création de la liste des prix avec surbrillance
+            // Lignes de prix par magasin avec bouton d'ajout rapide (+ 🛒)
             let pricesHtml = shops.map(shop => {
                 const ap = getActivePromo(c, shop);
                 const p = eff[shop];
                 if(!(p > 0)) return '';
                 const isMin = (p === minPrice);
                 const style = isMin ? 'color:var(--primary); font-weight:bold;' : 'color:#555;';
-                const badge = isMin ? ' <span style="background:var(--primary); color:white; padding:2px 5px; border-radius:4px; font-size:0.6rem; margin-left:5px;">Moins cher</span>' : '';
+                const badge = isMin ? ' <span style="background:var(--primary); color:white; padding:2px 5px; border-radius:4px; font-size:0.6rem; margin-left:4px;">Moins cher</span>' : '';
+                const quickAddBtn = `<button onclick="addFromCatToShop('${c.id}', '${encShop(shop)}')" title="Ajouter à la liste ${esc(shop)}" style="margin-left:6px; background:var(--primary); color:white; border:none; border-radius:4px; padding:2px 6px; font-size:0.7rem; font-weight:bold; cursor:pointer;">+ 🛒</button>`;
+
                 if (ap) {
                     const normal = pricesObj[shop] > 0 ? ` <s style="color:#999; font-weight:normal;">${pricesObj[shop].toFixed(2)}€</s>` : '';
-                    return `<li style="margin-bottom:3px; ${style}">${esc(shop)} : <span style="color:var(--promo-color);">${p.toFixed(2)}€</span>${normal} <span style="background:var(--promo-color); color:white; padding:2px 5px; border-radius:4px; font-size:0.6rem;">🏷️ Promo jusqu'au ${fmtDate(ap.to)}</span>${badge}</li>`;
+                    return `<li style="margin-bottom:4px; ${style}">${esc(shop)} : <span style="color:var(--promo-color);">${p.toFixed(2)}€</span>${normal} <span style="background:var(--promo-color); color:white; padding:2px 5px; border-radius:4px; font-size:0.6rem;">🏷️ Promo jusqu'au ${fmtDate(ap.to)}</span>${badge}${quickAddBtn}</li>`;
                 }
-                return `<li style="margin-bottom:3px; ${style}">${esc(shop)} : ${p.toFixed(2)}€${badge}</li>`;
+                return `<li style="margin-bottom:4px; ${style}">${esc(shop)} : ${p.toFixed(2)}€${badge}${quickAddBtn}</li>`;
             }).join('');
 
-            // Panneau de gestion des promotions (ouvert à la demande)
+            // Sélecteur de magasin pour ajout à la liste (si ouvert via le bouton "🛒 + Liste")
+            let addListPanel = '';
+            if (openAddListId === c.id) {
+                const targetShops = Array.from(new Set(userDb.shops.map(s => s.name).concat(sharedShops)));
+                const shopBtns = targetShops.map(s =>
+                    `<button onclick="addFromCatToShop('${c.id}', '${encShop(s)}')" style="background:var(--primary); color:white; border:none; border-radius:5px; padding:5px 10px; font-size:0.78rem; font-weight:bold; cursor:pointer;">+ ${esc(s)}</button>`
+                ).join('');
+                addListPanel = `<div style="margin-top:8px; padding:8px; background:#eafaf1; border:1px solid var(--primary); border-radius:6px;">
+                    <div style="font-size:0.72rem; font-weight:bold; color:var(--primary); margin-bottom:6px;">Ajouter "${esc(c.name)}" dans quel magasin ?</div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">${shopBtns}</div>
+                </div>`;
+            }
+
+            // Panneau de gestion des promotions existantes
             let promoPanel = '';
             if (openPromoId === c.id) {
                 const rows = [];
@@ -326,7 +449,8 @@
                         <button onclick="delPromoFromCat('${c.id}', '${encShop(r.shop)}', ${r.idx})" style="border:none; background:none; color:var(--danger); cursor:pointer;">✕</button>
                     </div>`;
                 }).join('');
-                const shopOptions = '<option value="">Magasin...</option>' + sharedShops.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+                const allShops = Array.from(new Set(sharedShops.concat(userDb.shops.map(s => s.name))));
+                const shopOptions = '<option value="">Magasin...</option>' + allShops.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
                 promoPanel = `<div style="margin-top:8px; padding:8px; background:#f6f0fa; border:1px solid var(--promo-color); border-radius:6px;">
                     <div style="font-size:0.75rem; font-weight:bold; color:var(--promo-color); margin-bottom:5px;">🏷️ Promotions de ce produit</div>
                     ${rowsHtml || '<div style="font-size:0.75rem; color:#999; padding:4px 0;">Aucune promotion enregistrée.</div>'}
@@ -343,16 +467,18 @@
             }
 
             b.innerHTML += `<div style="padding:12px 10px; border-bottom:1px solid #eee;">
-                <div style="font-weight:bold; color:var(--dark); display:flex; justify-content:space-between; align-items:center;">
+                <div style="font-weight:bold; color:var(--dark); display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
                     <span style="font-size:1.05rem;">${c.name}</span>
-                    <span style="display:flex; gap:2px;">
-                        <button onclick="togglePromoPanel('${c.id}')" style="color:var(--promo-color); border:none; background:none; cursor:pointer; font-size:0.8rem; padding:5px;">🏷️ Promos</button>
-                        <button onclick="delCatItem('${c.id}')" style="color:var(--danger); border:none; background:none; cursor:pointer; font-size:0.8rem; padding:5px;">🗑️ Supprimer</button>
+                    <span style="display:flex; gap:4px; align-items:center;">
+                        <button onclick="toggleAddListPanel('${c.id}')" style="color:var(--primary); border:1px solid var(--primary); background:#eafaf1; border-radius:4px; cursor:pointer; font-size:0.75rem; font-weight:bold; padding:3px 7px;">🛒 + Liste</button>
+                        <button onclick="togglePromoPanel('${c.id}')" style="color:var(--promo-color); border:none; background:none; cursor:pointer; font-size:0.8rem; padding:4px;">🏷️ Promos</button>
+                        <button onclick="delCatItem('${c.id}')" style="color:var(--danger); border:none; background:none; cursor:pointer; font-size:0.85rem; padding:4px;">🗑️</button>
                     </span>
                 </div>
                 <ul style="margin:8px 0 0 15px; padding:0; font-size:0.85rem; list-style-type:square;">
                     ${pricesHtml || '<li style="color:#999;">Aucun prix enregistré</li>'}
                 </ul>
+                ${addListPanel}
                 ${promoPanel}
             </div>`;
         });
