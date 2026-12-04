@@ -55,8 +55,13 @@
                     <input type="number" id="inBudget" step="0.01" onchange="upBudget(this.value)">
                 </div>
                 <div class="col">
-                    <label>Nouveau Magasin</label>
-                    <input type="text" id="inShop" placeholder="Nom..." list="sharedShopsList">
+                    <label>Enseigne</label>
+                    <input type="text" id="inEnseigne" placeholder="Carrefour, Leclerc..." list="sharedEnseignesList">
+                    <datalist id="sharedEnseignesList"></datalist>
+                </div>
+                <div class="col">
+                    <label>Magasin</label>
+                    <input type="text" id="inShop" placeholder="Ville / Quartier..." list="sharedShopsList" oninput="onShopInput(this.value)">
                     <datalist id="sharedShopsList"></datalist>
                 </div>
                 <button class="btn btn-blue" onclick="addShop()">OK</button>
@@ -97,19 +102,20 @@
         <!-- Notification confirmation -->
         <div id="catToast" style="display:none; background:var(--primary); color:white; text-align:center; padding:6px 10px; font-size:0.8rem; font-weight:bold;"></div>
         
-        <!-- Zone Ajout Direct (Produit + Prix + Promo optionnelle) -->
+        <!-- Zone Ajout Direct (Produit + Prix magasin + Promo enseigne optionnelle) -->
         <div style="background:#f9f9f9; padding:10px; border-bottom:1px solid #eee;">
             <div style="font-size:0.7rem; font-weight:bold; color:#555; margin-bottom:5px;">Ajouter ou mettre à jour dans le catalogue :</div>
             <div style="display:flex; gap:5px; flex-wrap:wrap;">
                 <input type="text" id="catNewName" placeholder="Produit..." list="catSharedProductsList" style="flex:2; min-width:120px; padding:7px; border:1px solid #ccc; border-radius:4px; height:36px;">
                 <datalist id="catSharedProductsList"></datalist>
-                <select id="catNewShop" style="flex:1; min-width:105px; padding:7px; border:1px solid #ccc; border-radius:4px; height:36px;"></select>
+                <select id="catNewShop" onchange="onCatShopChange(this.value)" style="flex:1; min-width:110px; padding:7px; border:1px solid #ccc; border-radius:4px; height:36px;"></select>
                 <input type="number" id="catNewPrice" placeholder="Prix (€)" style="width:78px; padding:7px; border:1px solid #ccc; border-radius:4px; height:36px;" step="0.01">
             </div>
 
-            <!-- Sous-bloc Promo directe (optionnel) -->
+            <!-- Sous-bloc Promo par enseigne (optionnel) -->
             <div style="margin-top:6px; padding:6px 8px; background:#f6f0fa; border:1px dashed var(--promo-color); border-radius:6px; display:flex; gap:5px; flex-wrap:wrap; align-items:center; font-size:0.72rem;">
                 <span style="color:var(--promo-color); font-weight:bold;">🏷️ Promo :</span>
+                <select id="catNewPromoEnseigne" style="flex:1; min-width:105px; padding:4px; border:1px solid #ccc; border-radius:4px; height:32px; font-size:0.8rem;"></select>
                 <input type="number" id="catNewPromoPrice" placeholder="Prix promo" step="0.01" style="width:82px; padding:5px; border:1px solid #ccc; border-radius:4px; height:32px; font-size:0.8rem;">
                 <label style="margin:0;">Du</label>
                 <input type="date" id="catNewPromoFrom" style="padding:4px; border:1px solid #ccc; border-radius:4px; height:32px; font-size:0.78rem; width:auto;">

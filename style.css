@@ -114,3 +114,23 @@ margin: 0;
 .hidden {
     display: none;
 }
+
+.enseigne-badge {
+    display: inline-block;
+    background: #e8eef5;
+    color: var(--dark);
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    margin-left: 6px;
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+.enseigne-badge.enseigne-unset {
+    background: transparent;
+    color: var(--gray-dark);
+    border-style: dashed;
+}
